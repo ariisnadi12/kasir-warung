@@ -1,5 +1,5 @@
 // Naikkan versi setiap kali ada file yang diubah
-const CACHE = 'kasir-warung-v9';
+const CACHE = 'kasir-warung-v11';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
