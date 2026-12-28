@@ -158,20 +158,23 @@ function struk(id){
 const field=(l,n,v='',type='text',extra='')=>`<label>${l}<input name="${n}" type="${type}" value="${esc(v)}" ${type=='number'?'min="0" inputmode="numeric"':''} ${extra} required></label>`;
 const aksi=(k,id)=>!bisaUbah()?'':`<div><button class="s" onclick="ubah('${k}','${id}')">Edit</button> <button class="s d" onclick="hapus('${k}','${id}')">Hapus</button></div>`;
 const cancel=()=>edit?`<p><button class="s" onclick="go(tab)">Batal edit</button></p>`:'';
-const jenis={jual:'Penjualan',masuk:'Pemasukan lain',keluar:'Pengeluaran'};
+const jenis={jual:'Penjualan',masuk:'Pemasukan lain',keluar:'Pengeluaran',stok:'Belanja stok'};
+const kurang=x=>x.jenis=='keluar'||x.jenis=='stok';
 
-function item(x){return `<div class="card"><div class="row"><span>${esc(x.ket)}</span><b class="${x.jenis=='keluar'?'min':'plus'}">${x.jenis=='keluar'?'−':'+'}${rp(x.total)}</b></div>
+function item(x){return `<div class="card"><div class="row"><span>${esc(x.ket)}</span><b class="${kurang(x)?'min':'plus'}">${kurang(x)?'−':'+'}${rp(x.total)}</b></div>
 <div class="row"><small>${x.tgl}, ${jenis[x.jenis]}${x.oleh?', '+esc(x.oleh):''}</small>${x.jenis=='jual'?`<button class="s" onclick="struk('${x.id}')">Struk${isPro?'':' 🔒'}</button><button class="s" onclick="kirimWA('${x.id}')">Kirim WA${isPro?'':' 🔒'}</button>`:''}${aksi('trx',x.id)}</div></div>`}
 
 const views={
 home(){
   const p=mode=='hari'?tgl:tgl.slice(0,7), L=S.trx.filter(x=>x.tgl.startsWith(p));
   const sum=f=>L.reduce((a,x)=>a+f(x),0);
-  const masuk=sum(x=>x.jenis!='keluar'?x.total:0), keluar=sum(x=>x.jenis=='keluar'?x.total:0), modal=sum(x=>x.jenis=='jual'?x.modal*x.qty:0);
+  const utang=x=>x.bon&&!x.lunas;
+  const masuk=sum(x=>kurang(x)||utang(x)?0:x.total), keluar=sum(x=>x.jenis=='keluar'?x.total:0), modal=sum(x=>x.jenis=='jual'&&!utang(x)?x.modal*x.qty:0);
+  const piutang=sum(x=>utang(x)?x.total:0), belanja=sum(x=>x.jenis=='stok'?x.total:0);
   const tipis=S.barang.filter(b=>b.stok<=5);
   return `${kuota('trx')}${kuota('barang')}<div class="grid"><select onchange="mode=this.value;render()"><option value="hari">Harian</option><option value="bulan" ${mode=='bulan'?'selected':''}>Bulanan</option></select>
   <input type="${mode=='hari'?'date':'month'}" value="${p}" onchange="if(this.value){tgl=this.value.length==7?this.value+'-01':this.value;render()}"></div><p></p>
-  <div class="card struk"><small>Laba bersih</small><div class="big">${rp(masuk-modal-keluar)}</div><small>Pemasukan dikurangi modal barang terjual dan pengeluaran</small></div>
+  <div class="card struk"><small>Laba bersih</small><div class="big">${rp(masuk-modal-keluar)}</div><small>Pemasukan dikurangi modal barang terjual dan pengeluaran. Bon dihitung setelah lunas, belanja stok tidak dipotong lagi.</small>${piutang?`<br><small>Bon belum dibayar: ${rp(piutang)}</small>`:''}${belanja?`<br><small>Belanja stok: ${rp(belanja)}</small>`:''}</div>
   <div class="grid"><div class="card"><small>Pemasukan</small><br><b class="plus">${rp(masuk)}</b></div><div class="card"><small>Pengeluaran</small><br><b class="min">${rp(keluar)}</b></div>
   <div class="card"><small>Modal terjual</small><br><b>${rp(modal)}</b></div><div class="card"><small>Jumlah transaksi</small><br><b>${L.length}</b></div></div>
   ${tipis.length?`<div class="card"><b>Stok menipis</b>${tipis.map(b=>`<div class="row"><span>${esc(b.nama)}</span><b class="min">${b.stok}</b></div>`).join('')}</div>`:''}`},
@@ -303,7 +306,8 @@ const cari=v=>document.querySelectorAll('.produk').forEach(e=>e.hidden=!e.datase
 function tambah(id,n){
   const b=S.barang.find(b=>b.id==id),q=Math.min(b.stok,(cart[id]||0)+n);
   q>0?cart[id]=q:delete cart[id];
-  const y=scrollY;render();scrollTo(0,y);
+  const y=scrollY,ambil=()=>[$('[placeholder^="Cari barang"]'),$('#uang'),$('#plg'),$('#hp')],isi=ambil().map(e=>e?.value||'');
+  render();ambil().forEach((e,i)=>{if(e&&isi[i]){e.value=isi[i];e.dispatchEvent(new Event(i==3?'change':'input'))}});scrollTo(0,y);
 }
 let sibuk=false;
 async function bayar(bon){
@@ -337,7 +341,7 @@ async function lunas(nota){
 }
 const dasar=views.home;
 views.home=()=>{
-  const hari=[...Array(7)].map((_,i)=>{const d=new Date(today());d.setUTCDate(d.getUTCDate()-6+i);const t=d.toISOString().slice(0,10);return[t,S.trx.filter(x=>x.tgl==t&&x.jenis!='keluar').reduce((a,x)=>a+x.total,0)]});
+  const hari=[...Array(7)].map((_,i)=>{const d=new Date(today());d.setUTCDate(d.getUTCDate()-6+i);const t=d.toISOString().slice(0,10);return[t,S.trx.filter(x=>x.tgl==t&&!kurang(x)).reduce((a,x)=>a+x.total,0)]});
   const max=Math.max(1,...hari.map(h=>h[1])),laku={},bon={};
   S.trx.filter(x=>x.jenis=='jual').forEach(x=>{
     const n=x.ket.replace(/ × \d+$/,'');laku[n]=(laku[n]||0)+x.qty;
