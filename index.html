@@ -2,11 +2,11 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://pasarumkm.pythonanywhere.com https://world.openfoodfacts.org https://world.openbeautyfacts.org https://world.openproductsfacts.org; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f6b45">
-<title>Kasir Warung</title>
+<title>Kasir Warung - pasarumkm.site</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
@@ -44,16 +44,36 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;st
 input,select,textarea,nav,dialog{background:var(--c);color:var(--t)}button{color:#08130d}header{background:#0f6b45}a.wa{color:#08130d}header .badge{color:#0f6b45}}
 #struk{display:none}
 @media print{body{background:#fff;padding:0}header,main,nav,dialog{display:none!important}#struk{display:block;width:72mm;font:12px monospace;color:#000}}
+#struk::after{content:"Kasir Warung - pasarumkm.site";display:block;text-align:center;font-size:.8em}
 </style>
 </head>
 <body>
-<header id="head">Kasir Warung</header>
+<header id="head">Kasir Warung - pasarumkm.site</header>
 <main id="app">Memuat data…</main>
 <nav id="nav"></nav>
-<dialog id="pro"></dialog><dialog id="pin"></dialog>
+<dialog id="scan"></dialog><dialog id="pro"></dialog><dialog id="pin"></dialog>
 <div id="struk"></div>
 <script>
 const KEY='kasirWarung', $=s=>document.querySelector(s);
+
+/* Kirim barang ke Pasar UMKM: hanya nama, harga jual, stok */
+const PASAR='https://pasarumkm.pythonanywhere.com/api/kasir/';
+function sambungan(){try{return JSON.parse(localStorage.getItem('kwPasar'))}catch(e){return null}}
+function kartuPasar(){const el=$('#pasar'),s=sambungan();if(!el)return;
+  el.innerHTML='<b>Pasar UMKM</b>'+(s?`<p><small>Tersambung: ${esc(s.toko)}</small></p><button onclick="kirimPasar(this)">Kirim barang &amp; stok</button><p><button onclick="putusPasar()">Putuskan</button></p>`
+  :'<label>Username toko<input id="pu" autocomplete="username"></label><label>Password<input id="pp" type="password"></label><button onclick="hubungPasar(this)">Hubungkan</button>')}
+async function panggil(btn,path,body,token){
+  btn.disabled=true;
+  try{const r=await fetch(PASAR+path,{method:'POST',headers:{'Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},body:JSON.stringify(body)});
+    const d=await r.json();if(r.status==401&&token)putusPasar();if(!d.ok)alert(d.message);return d.ok&&d}
+  catch(e){alert('Gagal terhubung ke Pasar UMKM. Cek internet.')}
+  finally{btn.disabled=false}
+}
+async function hubungPasar(btn){const d=await panggil(btn,'token',{username:$('#pu').value,password:$('#pp').value});
+  if(d){try{localStorage.setItem('kwPasar',JSON.stringify({token:d.token,toko:d.toko}))}catch(e){}kartuPasar()}}
+function putusPasar(){try{localStorage.removeItem('kwPasar')}catch(e){}kartuPasar()}
+async function kirimPasar(btn){const d=await panggil(btn,'sync',{barang:S.barang.map(({nama,jual,stok})=>({nama,jual,stok}))},sambungan()?.token);
+  if(d)alert(`Terkirim. Baru: ${d.baru}, diperbarui: ${d.diubah}, dilewati: ${d.dilewati}.`)}
 let S={t:0,barang:[],trx:[]}, db, tab='home', edit=null, mode='hari', tgl=today();
 
 function today(){const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
@@ -165,12 +185,12 @@ trx(){
   ${[...S.trx].sort((a,b)=>b.tgl.localeCompare(a.tgl)).slice(0,100).map(item).join('')||'<p>Belum ada transaksi. Catat yang pertama di atas.</p>'}
   ${S.trx.length>100?'<small>Menampilkan 100 transaksi terbaru. Semua data ada di ekspor.</small>':''}`},
 barang(){
-  const e=S.barang.find(x=>x.id==edit)||{nama:'',modal:'',jual:'',stok:''};
-  return `${kuota('barang')}<form class="card" onsubmit="simpanBarang(event)">${field('Nama barang','nama',e.nama)}<div class="grid">${field('Harga modal','modal',e.modal,'number')}${field('Harga jual','jual',e.jual,'number')}</div>${field('Stok','stok',e.stok,'number')}
+  const e=S.barang.find(x=>x.id==edit)||{kode:'',nama:'',modal:'',jual:'',stok:''};
+  return `${kuota('barang')}<form class="card" onsubmit="simpanBarang(event)"><label>Barcode (boleh kosong)<input name="kode" id="kode-barang" value="${esc(e.kode||'')}" inputmode="numeric" maxlength="32" autocomplete="off" onchange="cariNama(this.value)" onkeydown="if(event.key=='Enter'){event.preventDefault();cariNama(this.value)}"></label><p class="row"><button type="button" onclick="scan(isiBarcode)">Scan barcode</button></p><p id="info-kode" role="status"></p>${field('Nama barang','nama',e.nama)}<div class="grid">${field('Harga modal','modal',e.modal,'number')}${field('Harga jual','jual',e.jual,'number')}</div>${field('Stok','stok',e.stok,'number')}
   <button>${edit?'Simpan perubahan':'Tambah barang'}</button>${cancel()}</form>
-  ${S.barang.map(b=>`<div class="card"><div class="row"><b>${esc(b.nama)}</b><span>Stok ${b.stok}</span></div><div class="row"><small>Modal ${rp(b.modal)}<br>Jual ${rp(b.jual)}</small>${aksi('barang',b.id)}</div></div>`).join('')||'<p>Belum ada barang. Tambahkan agar bisa mencatat penjualan.</p>'}`},
-data(){let toko='';try{toko=localStorage.getItem('kwToko')||''}catch(e){}
-return `<div class="card">${isPro?`<b>Versi Pro aktif</b><label>Nama warung di struk<input value="${esc(toko)}" onchange="try{localStorage.setItem('kwToko',this.value)}catch(e){}"></label>`:`<b>Aktivasi Pro</b>${formKode()}<p><button class="s" onclick="upgrade()">Lihat keunggulan Pro</button></p>`}</div>
+  ${S.barang.map(b=>`<div class="card"><div class="row"><b>${esc(b.nama)}</b><span>Stok ${b.stok}</span></div><div class="row"><small>${b.kode?esc(b.kode)+'<br>':''}Modal ${rp(b.modal)}<br>Jual ${rp(b.jual)}</small>${aksi('barang',b.id)}</div></div>`).join('')||'<p>Belum ada barang. Tambahkan agar bisa mencatat penjualan.</p>'}`},
+data(){setTimeout(kartuPasar);let toko='';try{toko=localStorage.getItem('kwToko')||''}catch(e){}
+return `<div class="card" id="pasar"></div><div class="card">${isPro?`<b>Versi Pro aktif</b><label>Nama warung di struk<input value="${esc(toko)}" onchange="try{localStorage.setItem('kwToko',this.value)}catch(e){}"></label>`:`<b>Aktivasi Pro</b>${formKode()}<p><button class="s" onclick="upgrade()">Lihat keunggulan Pro</button></p>`}</div>
 <div class="card"><b>Backup data</b><p><small>Lakukan rutin dan simpan file di Google Drive atau WhatsApp. Menghapus data browser akan menghapus data aplikasi.</small></p>
 <button onclick="expJSON()">Ekspor backup (.json)</button><p><button onclick="expCSV('trx')">Ekspor transaksi (.csv)${isPro?'':' 🔒'}</button></p><button onclick="expCSV('barang')">Ekspor barang (.csv)${isPro?'':' 🔒'}</button></div>
 <div class="card"><b>Pulihkan data</b><p><small>Pilih file backup .json. Data sekarang akan diganti. File CSV hanya untuk laporan di Excel. Pengguna Pro yang ganti HP atau menghapus data: minta kode baru ke Admin, aktifkan, lalu pulihkan.</small></p><input type="file" accept=".json,application/json" onchange="impor(this.files[0])"></div>`}
@@ -181,8 +201,8 @@ function render(){
   if(!AKSES[peran()].includes(tab))tab=AKSES[peran()][0];
   $('#app').innerHTML=views[tab]();
   $('#nav').innerHTML=[['home','Ringkasan'],['kasir','Kasir'],['trx','Transaksi'],['barang','Barang'],['data','Atur']].filter(([k])=>AKSES[peran()].includes(k)).map(([k,v])=>`<button class="${tab==k?'on':''}" onclick="go('${k}')" ${tab==k?'aria-current="page"':''}><svg viewBox="0 0 24 24"><path d="${IKON[k]}"/></svg>${v}</button>`).join('');
-  if(!isPro)$('#app').insertAdjacentHTML('beforeend','<p style="text-align:center"><small>Dibuat dengan Kasir Warung, Versi Gratis</small></p>');
-  $('#head').innerHTML=`Kasir Warung<button class="badge" onclick="${isPro?"go('data')":'upgrade()'}">${isPro?'Pro':'Mode Gratis'}</button>`;
+  if(!isPro)$('#app').insertAdjacentHTML('beforeend','<p style="text-align:center"><small>Dibuat dengan Kasir Warung - pasarumkm.site, Versi Gratis</small></p>');
+  $('#head').innerHTML=`Kasir Warung - pasarumkm.site<button class="badge" onclick="${isPro?"go('data')":'upgrade()'}">${isPro?'Pro':'Mode Gratis'}</button>`;
   if(pin)$('#head').insertAdjacentHTML('beforeend',`<button class="badge" onclick="kunci()">Keluar (${esc(user?.nama||'')})</button>`);
   if(tab=='trx')toggle();
 }
@@ -202,7 +222,8 @@ async function hapus(k,id){
 }
 async function simpanBarang(ev){
   ev.preventDefault();if(!bisaUbah())return;const f=Object.fromEntries(new FormData(ev.target));
-  const b={id:edit||uid(),nama:f.nama.trim(),modal:+f.modal,jual:+f.jual,stok:+f.stok};
+  const b={id:edit||uid(),nama:f.nama.trim(),modal:+f.modal,jual:+f.jual,stok:+f.stok},kode=bersihKode(f.kode);
+  if(kode){const sama=S.barang.find(x=>x.kode==kode&&x.id!=b.id);if(sama)return alert('Barcode ini sudah dipakai: '+sama.nama);b.kode=kode}
   if(!edit&&penuh('barang'))return upgrade('Kuota 20 produk sudah penuh');
   const i=S.barang.findIndex(x=>x.id==b.id);i<0?S.barang.push(b):S.barang[i]=b;
   edit=null;await save();render();
@@ -244,7 +265,7 @@ async function expCSV(k){
   if(!pemilik())return;
   if(!isPro)return upgrade('Ekspor CSV khusus Pro');
   if(!await izin('PIN untuk ekspor'))return;
-  const h=k=='trx'?['tgl','jenis','ket','qty','harga','modal','total','bon','lunas','oleh']:['nama','modal','jual','stok'];
+  const h=k=='trx'?['tgl','jenis','ket','qty','harga','modal','total','bon','lunas','oleh']:['kode','nama','modal','jual','stok'];
   const c=v=>{v=String(v??'');if(/^[=+\-@]/.test(v)&&isNaN(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   unduh(`${k}-${today()}.csv`,'\ufeff'+[h,...S[k].map(x=>h.map(n=>x[n]))].map(r=>r.map(c).join(',')).join('\r\n'),'text/csv');
 }
@@ -271,7 +292,7 @@ async function impor(file){
 
 /* Kasir keranjang, bon, grafik */
 let cart={};
-views.kasir=()=>`${kuota('trx')}<div class="card"><input placeholder="Cari barang…" oninput="cari(this.value)"></div>
+views.kasir=()=>`${kuota('trx')}<div class="card"><input placeholder="Cari barang…" oninput="cari(this.value)"><p class="row"><button onclick="scan(jualKode)">Scan barcode</button></p><input placeholder="Atau ketik angka barcode, lalu Enter" inputmode="numeric" aria-label="Angka barcode" onkeydown="if(event.key=='Enter'){event.preventDefault();jualKode(this.value)}"></div>
 <div class="grid">${S.barang.map(b=>`<button class="s produk" style="width:100%;min-height:62px;margin-bottom:10px" data-n="${esc(b.nama.toLowerCase())}" onclick="tambah('${b.id}',1)" ${b.stok<1?'disabled':''}>${esc(b.nama)}<br>${rp(b.jual)}, stok ${b.stok}</button>`).join('')||'<p>Tambahkan produk dulu di menu Barang.</p>'}</div>
 <div class="card struk"><b>Keranjang</b>${Object.entries(cart).map(([id,q])=>{const b=S.barang.find(b=>b.id==id);return b?`<div class="row"><span>${esc(b.nama)}<br><small>${q} × ${rp(b.jual)}</small></span><span><button class="s" aria-label="Kurangi" onclick="tambah('${id}',-1)">−</button> <button class="s" aria-label="Tambah" onclick="tambah('${id}',1)">+</button></span></div>`:''}).join('')}
 <div class="big">${rp(totalCart())}</div><label>Uang diterima (tunai)<input id="uang" type="number" inputmode="numeric" min="0" oninput="$('#kembali').textContent=rp(Math.max(0,this.value-totalCart()))"></label>
@@ -376,7 +397,7 @@ async function cocok(a,p){
 function kunci(){
   if(!pin||terkunci)return;terkunci=true;
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
-  $('#nav').innerHTML='';$('#head').textContent='Kasir Warung';
+  $('#nav').innerHTML='';$('#head').textContent='Kasir Warung - pasarumkm.site';
   $('#app').innerHTML='<div class="card"><h3>Aplikasi terkunci</h3><button onclick="buka()">Masukkan PIN</button></div>';
 }
 async function buka(){
@@ -454,7 +475,7 @@ function teksStruk(id){
   const x=S.trx.find(x=>x.id==id),L=x.nota?S.trx.filter(y=>y.nota==x.nota):[x];let toko='Warung Saya';
   try{toko=localStorage.getItem('kwToko')||toko}catch(e){}
   return [`*${toko}*`,`${x.tgl} | No. ${x.nota||x.id}`,'',...L.map(y=>`${y.ket}\n${y.qty} x ${rp(y.harga)} = ${rp(y.total)}`),'',`*Total ${rp(L.reduce((a,y)=>a+y.total,0))}*`,
-    ...(x.bon?[`Bon a.n. ${x.bon} (${x.lunas?'lunas':'belum lunas'})`]:[]),...(x.oleh?[`Kasir: ${x.oleh}`]:[]),...barisPoin(x),'Terima kasih'].join('\n');
+    ...(x.bon?[`Bon a.n. ${x.bon} (${x.lunas?'lunas':'belum lunas'})`]:[]),...(x.oleh?[`Kasir: ${x.oleh}`]:[]),...barisPoin(x),'Terima kasih','Kasir Warung - pasarumkm.site'].join('\n');
 }
 function kirimWA(id,judul='Kirim struk'){
   if(!isPro)return upgrade('Kirim struk via WhatsApp khusus Pro');
@@ -526,6 +547,80 @@ views.data=()=>{const P=poinCfg();return `<div class="card"><b>Poin belanja: ${P
 <div class="grid"><button onclick="aturPoin(${P.aktif},+$('#per').value)">Simpan nilai</button><button class="s" style="width:100%" onclick="aturPoin(${!P.aktif},+$('#per').value)">${P.aktif?'Nonaktifkan':'Aktifkan'}</button></div>
 ${P.member.map(m=>`<div class="row" style="margin-top:12px"><span>${esc(m.nama)}<br><small>${m.hp?'0'+m.hp.slice(2):'Belum ada nomor HP'}</small></span><b>${saldoPoin(m.id)} poin</b></div><div class="row" style="flex-wrap:nowrap"><input id="p-${m.id}" type="number" min="1" inputmode="numeric" placeholder="Jumlah" aria-label="Jumlah poin ${esc(m.nama)}"><button class="s" onclick="ubahPoin('${m.id}',1)">Tambah</button><button class="s d" onclick="ubahPoin('${m.id}',-1)">Kurangi</button></div>`).join('')}
 <form onsubmit="tambahMember(event)">${field('Pelanggan baru','nama','','text','maxlength="40"')}${field('Nomor HP','hp','','tel','inputmode="tel"')}<button>Tambah pelanggan</button></form></div>`+dataPoin()};
+
+/* Barcode: kamera, lalu cari nama di internet */
+const bersihKode=v=>String(v||'').replace(/[^0-9A-Za-z-]/g,'').slice(0,32);
+const SUMBER=['openfoodfacts','openproductsfacts','openbeautyfacts'];
+async function scan(hasil){
+  const d=$('#scan');if(d.open)return;
+  if(!('BarcodeDetector' in window)||!navigator.mediaDevices?.getUserMedia)return alert('Browser ini belum mendukung scan kamera. Ketik angka barcode secara manual, atau pakai Chrome di HP Android.');
+  let aliran,jalan=true;
+  d.innerHTML='<h3>Arahkan kamera ke barcode</h3><video playsinline muted style="width:100%;border-radius:10px;background:#000"></video><p><button onclick="$(\'#scan\').close()">Batal, input manual</button></p>';
+  const henti=()=>{jalan=false;aliran?.getTracks().forEach(t=>t.stop())};
+  d.onclose=henti;d.showModal();
+  try{
+    aliran=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    if(!jalan)return henti();
+    const v=d.querySelector('video');v.srcObject=aliran;await v.play();
+    const bisa=await BarcodeDetector.getSupportedFormats();
+    const pembaca=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128'].filter(f=>bisa.includes(f))});
+    const baca=async()=>{
+      if(!jalan)return;
+      let kode;try{kode=(await pembaca.detect(v))[0]?.rawValue}catch(e){}
+      if(!jalan)return;
+      if(!kode)return setTimeout(baca,200);
+      henti();d.close();navigator.vibrate?.(80);hasil(bersihKode(kode));
+    };
+    baca();
+  }catch(e){
+    if(!jalan)return;
+    henti();d.close();alert('Kamera tidak bisa dibuka. Izinkan akses kamera, atau ketik barcode secara manual.');
+  }
+}
+function isiBarcode(kode){const el=$('#kode-barang');if(el){el.value=kode;cariNama(kode)}}
+async function cariNama(isian){
+  const el=$('#kode-barang');if(!el)return;
+  const kode=bersihKode(isian),form=el.form,nama=form.elements.nama,info=$('#info-kode');
+  el.value=kode;
+  if(nama.value==nama.dataset.otomatis)nama.value='';
+  delete nama.dataset.otomatis;info.textContent='';
+  if(!kode)return;
+  const ada=S.barang.find(b=>b.kode==kode);
+  if(ada){
+    if(ada.id!=edit){ubah('barang',ada.id);$('#info-kode').textContent='Barang ini sudah terdaftar. Ubah stok atau harganya di bawah.'}
+    return;
+  }
+  const manual=pesan=>{info.textContent=pesan+' Silakan ketik nama barang secara manual.';nama.focus()};
+  if(!navigator.onLine)return manual('Tidak ada koneksi internet.');
+  if(!/^\d{8,14}$/.test(kode))return manual('Kode ini tidak ada di database produk.');
+  info.textContent='Mencari nama barang…';
+  let gagal=0,temu='';
+  for(const s of SUMBER){
+    try{
+      const r=await fetch(`https://world.${s}.org/api/v2/product/${kode}.json?fields=product_name,product_name_id,brands,quantity`,{signal:AbortSignal.timeout(6000)});
+      if(!r.ok&&r.status!=404){gagal++;continue}
+      const p=(await r.json()).product,n=p?.product_name_id||p?.product_name;
+      if(n){
+        const merek=(p.brands||'').split(',')[0].trim();
+        temu=[merek&&!n.toLowerCase().includes(merek.toLowerCase())?merek:'',n,p.quantity].filter(Boolean).join(' ').trim();
+        break;
+      }
+    }catch(e){gagal++}
+    if(!el.isConnected||el.value!=kode)return;
+  }
+  if(!el.isConnected||el.value!=kode)return;
+  if(temu){
+    if(!nama.value){nama.value=temu;nama.dataset.otomatis=temu}
+    info.textContent='Ditemukan: '+temu+'. Periksa namanya, lalu isi harga dan stok.';
+  }else manual(gagal?'Pencarian gagal, cek koneksi internet.':'Barang belum ada di database.');
+}
+function jualKode(isian){
+  const kode=bersihKode(isian);if(!kode)return;
+  const b=S.barang.find(b=>b.kode==kode);
+  if(!b)return alert(`Barcode ${kode} belum terdaftar. Tambahkan dulu di menu Barang.`);
+  if(b.stok<=(cart[b.id]||0))return alert('Stok tidak cukup: '+b.nama);
+  tambah(b.id,1);
+}
 
 load().then(initLisensi).then(initPin).then(()=>pin?(kunci(),buka()):render());
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
