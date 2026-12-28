@@ -192,7 +192,7 @@ barang(){
   const e=S.barang.find(x=>x.id==edit)||{kode:'',nama:'',modal:'',jual:'',stok:''};
   return `${kuota('barang')}<form class="card" onsubmit="simpanBarang(event)"><label>Barcode (boleh kosong)<input name="kode" id="kode-barang" value="${esc(e.kode||'')}" inputmode="numeric" maxlength="32" autocomplete="off" onchange="cariNama(this.value)" onkeydown="if(event.key=='Enter'){event.preventDefault();cariNama(this.value)}"></label><p class="row"><button type="button" onclick="scan(isiBarcode)">Scan barcode</button></p><p id="info-kode" role="status"></p>${field('Nama barang','nama',e.nama)}<label>Kategori (boleh kosong)<input name="kategori" list="dkat" value="${esc(e.kategori||'')}" maxlength="30" autocomplete="off" placeholder="Pilih atau ketik sendiri"></label><datalist id="dkat">${daftarKat([...KATEGORI]).map(k=>`<option value="${esc(k)}">`).join('')}</datalist><div class="grid">${field('Harga modal','modal',e.modal,'number')}${field('Harga jual','jual',e.jual,'number')}</div>${field('Stok','stok',e.stok,'number')}
   <button>${edit?'Simpan perubahan':'Tambah barang'}</button>${cancel()}</form>
-  ${S.barang.map(b=>`<div class="card"><div class="row"><b>${esc(b.nama)}</b><span>Stok ${b.stok}</span></div>${b.kategori?`<small>${esc(b.kategori)}</small>`:''}<div class="row"><small>${b.kode?esc(b.kode)+'<br>':''}Modal ${rp(b.modal)}<br>Jual ${rp(b.jual)}</small>${aksi('barang',b.id)}</div></div>`).join('')||'<p>Belum ada barang. Tambahkan agar bisa mencatat penjualan.</p>'}`},
+  ${S.barang.map(b=>`<div class="card"><div class="row"><b>${esc(b.nama)}</b><span>Stok ${b.stok}</span></div>${b.kategori?`<small>${esc(b.kategori)}</small>`:''}<div class="row"><small>${b.kode?esc(b.kode)+'<br>':''}Modal ${rp(b.modal)}<br>Jual ${rp(b.jual)}${b.jual<b.modal?'<br><b class="min">Harga jual di bawah modal</b>':''}</small>${aksi('barang',b.id)}</div></div>`).join('')||'<p>Belum ada barang. Tambahkan agar bisa mencatat penjualan.</p>'}`},
 data(){setTimeout(kartuPasar);let toko='';try{toko=localStorage.getItem('kwToko')||''}catch(e){}
 return `<div class="card" id="pasar"></div><div class="card">${isPro?`<b>Versi Pro aktif</b><label>Nama warung di struk<input value="${esc(toko)}" onchange="try{localStorage.setItem('kwToko',this.value)}catch(e){}"></label>`:`<b>Aktivasi Pro</b>${formKode()}<p><button class="s" onclick="upgrade()">Lihat keunggulan Pro</button></p>`}</div>
 <div class="card"><b>Backup data</b><p><small>Lakukan rutin dan simpan file di Google Drive atau WhatsApp. Menghapus data browser akan menghapus data aplikasi.</small></p>
@@ -231,6 +231,7 @@ async function simpanBarang(ev){
   if(kt)b.kategori=kt;
   if(kode){const sama=S.barang.find(x=>x.kode==kode&&x.id!=b.id);if(sama)return alert('Barcode ini sudah dipakai: '+sama.nama);b.kode=kode}
   if(!edit&&penuh('barang'))return upgrade('Kuota 20 produk sudah penuh');
+  if(b.jual<b.modal&&!confirm(`Peringatan: harga jual ${rp(b.jual)} lebih rendah dari harga modal ${rp(b.modal)}. Rugi ${rp(b.modal-b.jual)} per barang.\n\nOK = tetap simpan\nBatal = perbaiki harga`))return;
   const i=S.barang.findIndex(x=>x.id==b.id);i<0?S.barang.push(b):S.barang[i]=b;
   edit=null;await save();render();
 }
